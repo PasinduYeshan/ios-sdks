@@ -104,4 +104,21 @@ final class ThunderIDStateTests: XCTestCase {
         _ = try await state.getUserSchema()
         XCTAssertEqual(MockURLProtocol.requestCount(forPath: metaPath), 2)
     }
+
+    func testSchemaAndSelfFlowsShareOneRequest() async throws {
+        let state = try await makeState()
+        MockURLProtocol.handler = { request in
+            let body = #"{"schema":{"email":{"type":"email"}},"flows":{"attributeVerification":{"handle":"h"}}}"#
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (response, Data(body.utf8))
+        }
+
+        async let schema = state.getUserSchema()
+        async let flows = state.getSelfFlows()
+        let (loadedSchema, loadedFlows) = try await (schema, flows)
+
+        XCTAssertEqual(loadedSchema["email"]?.type, "email")
+        XCTAssertEqual(loadedFlows.attributeVerification?.handle, "h")
+        XCTAssertEqual(MockURLProtocol.requestCount(forPath: "/users/me/meta"), 1)
+    }
 }
